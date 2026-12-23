@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cake Atelier</title>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0 auto;max-width:480px;padding:12px;background:#eef3e8;color:#3b241c;font-family:"Zen Maru Gothic",sans-serif}
+h1{font-family:"Shippori Mincho",serif;text-align:center;margin:4px}
+#view,model-viewer{width:100%;height:46vh;background:#fffdf8;border-radius:160px 160px 8px 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.row b{width:100%}
+button,input{font:inherit;padding:8px 12px;border:2px solid #3b241c;border-radius:8px;background:#fffdf8;color:inherit}
+button[aria-pressed=true]{background:#b8294e;border-color:#b8294e;color:#fff}
+.c{width:32px;height:32px;padding:0}
+.c[aria-pressed=true]{outline:3px solid #b8294e;outline-offset:2px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+</head>
+<body>
+<h1>Cake Atelier</h1>
+<div id="view"></div>
+<div id="menu"></div>
+<div class="row"><input id="name" placeholder="ケーキの名前" aria-label="ケーキの名前"><button id="done">完成</button></div>
+<model-viewer id="mv" ar ar-modes="webxr quick-look" ar-scale="auto" camera-controls hidden>
+  <button slot="ar-button">机に置いて見る</button>
+</model-viewer>
+<div class="row" id="shelf"></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+const $=s=>document.querySelector(s);
+const colors=['#ffffff','#222222','#d9283f','#3567c9','#4a9d5b','#f4cf3a','#8a55b5','#f49ab5','#f28c32','#8fd3ee'];
+const menus={base:['土台',['円','四角','ハート']],cream:['クリーム',['丸','ネジネジ','なし']],fruit:['フルーツ',['イチゴ','ブルーベリー','なし']],deco:['飾り',['パール','ハート','なし']]};
+let cake={base:'円',color:'#f49ab5',cream:'丸',fruit:'イチゴ',deco:'パール',age:'1'};
+
+const view=$('#view'), scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,1,.01,10); cam.position.set(0,.3,.42);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(devicePixelRatio); ren.setSize(view.clientWidth,view.clientHeight);
+cam.aspect=view.clientWidth/view.clientHeight; cam.updateProjectionMatrix(); view.append(ren.domElement);
+const orbit=new OrbitControls(cam,ren.domElement); orbit.target.set(0,.05,0);
+const sun=new THREE.DirectionalLight(0xffffff,1.6); sun.position.set(1,2,1);
+scene.add(sun,new THREE.HemisphereLight(0xffffff,0xbfa99a,1.8));
+let group=new THREE.Group(); scene.add(group);
+
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.6});
+function add(geo,color,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat(color));m.position.set(x,y,z);group.add(m);return m}
+const ball=r=>new THREE.SphereGeometry(r,16,12);
+function heart(s){const h=new THREE.Shape();h.moveTo(0,-s);h.bezierCurveTo(-s*1.7,0,-s,s*1.3,0,s*.5);h.bezierCurveTo(s,s*1.3,s*1.7,0,0,-s);return h}
+function outline(type){
+  const s=new THREE.Shape(), r=.09;
+  if(type==='円') s.absarc(0,0,r,0,Math.PI*2);
+  else if(type==='四角'){s.moveTo(-r,-r);s.lineTo(r,-r);s.lineTo(r,r);s.lineTo(-r,r);s.closePath()}
+  else return heart(.09);
+  return s;
+}
+function digit(n,x){
+  const segs=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgedc','abc','abcdefg','abcdfg'][n];
+  const p={a:[0,.02,1],g:[0,0,1],d:[0,-.02,1],f:[-.01,.01,0],b:[.01,.01,0],e:[-.01,-.01,0],c:[.01,-.01,0]};
+  for(const k of segs){const [dx,dy,h]=p[k];add(new THREE.BoxGeometry(h?.022:.006,h?.006:.022,.008),'#e0a526',x+dx,.11+dy,0)}
+}
+function build(){
+  group.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
+  scene.remove(group); group=new THREE.Group(); scene.add(group);
+  const shape=outline(cake.base);
+  add(new THREE.ExtrudeGeometry(shape,{depth:.06,bevelEnabled:false,curveSegments:32}),cake.color).rotation.x=-Math.PI/2;
+  const ring=(n,k)=>shape.getSpacedPoints(n).slice(0,n).map(p=>[p.x*k,-p.y*k]);
+  if(cake.cream!=='なし') for(const [x,z] of ring(20,.86)){
+    if(cake.cream==='丸') add(ball(.009),'#fff8ec',x,.064,z);
+    else for(let i=0;i<3;i++) add(new THREE.TorusGeometry(.008-i*.0025,.003,8,16),'#fff8ec',x,.063+i*.005,z).rotation.x=Math.PI/2;
+  }
+  if(cake.fruit!=='なし') for(const [x,z] of ring(7,.55)){
+    if(cake.fruit==='イチゴ') add(new THREE.ConeGeometry(.012,.024,16),'#d9283f',x,.072,z);
+    else add(ball(.009),'#34437d',x,.069,z);
+  }
+  if(cake.deco==='パール') for(const [x,z] of ring(36,1.01)) add(ball(.004),'#f5eee6',x,.006,z);
+  if(cake.deco==='ハート') for(const [x,z] of ring(5,.3)) add(new THREE.ExtrudeGeometry(heart(.009),{depth:.004,bevelEnabled:false}),'#b8294e',x,.072,z);
+  const d=[...cake.age]; d.forEach((n,i)=>digit(+n,(i-(d.length-1)/2)*.032));
+  $('#mv').hidden=true;
+}
+function button(label,on,fn){const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
+function row(title,items){const d=document.createElement('div');d.className='row';const t=document.createElement('b');t.textContent=title;d.append(t,...items);$('#menu').append(d)}
+function set(k,v){cake={...cake,[k]:v};draw()}
+function draw(){
+  $('#menu').replaceChildren();
+  for(const [k,[title,opts]] of Object.entries(menus)) row(title,opts.map(o=>button(o,cake[k]===o,()=>set(k,o))));
+  row('色',colors.map(c=>{const b=button('',cake.color===c,()=>set('color',c));b.className='c';b.style.background=c;b.setAttribute('aria-label',c);return b}));
+  const age=document.createElement('input');age.value=cake.age;age.inputMode='numeric';age.maxLength=2;age.size=3;age.setAttribute('aria-label','ろうそくの数字');
+  age.onchange=()=>set('age',age.value.replace(/\D/g,''));
+  row('ろうそくの数字',[age]);
+  build();
+}
+let saved=[];try{saved=JSON.parse(localStorage.getItem('cakes'))||[]}catch{}
+function shelf(){
+  $('#shelf').replaceChildren(Object.assign(document.createElement('b'),{textContent:'ショーケース'}),
+    ...saved.map(c=>button(c.name,false,()=>{cake={...c};$('#name').value=c.name;draw()})));
+}
+$('#done').onclick=async()=>{
+  const name=$('#name').value.trim()||'名前のないケーキ';
+  saved=[...saved.filter(c=>c.name!==name),{...cake,name,date:new Date().toISOString()}];
+  try{localStorage.setItem('cakes',JSON.stringify(saved))}catch{alert('保存できませんでした')}
+  shelf();
+  const glb=await new GLTFExporter().parseAsync(group,{binary:true});
+  const mv=$('#mv');URL.revokeObjectURL(mv.src);
+  mv.src=URL.createObjectURL(new Blob([glb],{type:'model/gltf-binary'}));
+  mv.hidden=false;mv.scrollIntoView({behavior:'smooth'});
+};
+draw();shelf();
+ren.setAnimationLoop(()=>{orbit.update();ren.render(scene,cam)});
+</script>
+</body>
+</html>
