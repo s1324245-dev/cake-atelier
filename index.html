@@ -4,22 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cake Atelier</title>
+<!-- 文字の種類（Google Fonts）。変えるときは下の font-family も合わせる -->
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+<!-- ▼ UI（見た目）はこの style の中で変える -->
 <style>
+/* 全体：背景色(background)、文字色(color)、本文の文字 */
 body{margin:0 auto;max-width:480px;padding:12px;background:#eef3e8;color:#3b241c;font-family:"Zen Maru Gothic",sans-serif}
+/* タイトルの文字 */
 h1{font-family:"Shippori Mincho",serif;text-align:center;margin:4px}
+/* 3D表示の枠：高さ(height)、背景色、角の丸み(border-radius) */
 #view,model-viewer{width:100%;height:46vh;background:#fffdf8;border-radius:160px 160px 8px 8px}
+/* 選択肢の1行ぶんの並び */
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 .row b{width:100%}
+/* ボタンと入力欄。2行目は「選択中」の色 */
 button,input{font:inherit;padding:8px 12px;border:2px solid #3b241c;border-radius:8px;background:#fffdf8;color:inherit}
 button[aria-pressed=true]{background:#b8294e;border-color:#b8294e;color:#fff}
+/* 色を選ぶ丸いボタン */
 .c{width:32px;height:32px;padding:0}
 .c[aria-pressed=true]{outline:3px solid #b8294e;outline-offset:2px}
 </style>
+<!-- 使うライブラリ（3D表示とAR）。基本は変えなくてOK -->
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
 </head>
 <body>
+<!-- ▼ 画面の部品。上から表示される順 -->
 <h1>Cake Atelier</h1>
 <div id="view"></div>
 <div id="menu"></div>
@@ -31,12 +41,17 @@ button[aria-pressed=true]{background:#b8294e;border-color:#b8294e;color:#fff}
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 const $=s=>document.querySelector(s);
+// ▼ カラーバリエーション（#から始まる色コードを変える・足す）
 const colors=['#ffffff','#222222','#d9283f','#3567c9','#4a9d5b','#f4cf3a','#8a55b5','#f49ab5','#f28c32','#8fd3ee'];
-const menus={base:['土台',['円','四角','ハート']],cream:['クリーム',['丸','ネジネジ','なし']],fruit:['フルーツ',['イチゴ','ブルーベリー','なし']],deco:['飾り',['パール','ハート','なし']]};
-let cake={base:'円',color:'#f49ab5',cream:'丸',fruit:'イチゴ',deco:'パール',age:'1'};
+// ▼ 選択肢の一覧。名前を足すだけでは形は出ないので、build() にも追加する
+const menus={base:['土台',['円','四角','ハート']],cream:['クリーム',['丸','ネジネジ','なし']],fruit:['フルーツ',['イチゴ','ブルーベリー','なし']],deco:['飾り',['パール','ハート','なし']],effect:['エフェクト',['なし','風船','キラキラ','両方']]};
+// 最初に選ばれているケーキ
+let cake={base:'円',color:'#f49ab5',cream:'丸',fruit:'イチゴ',deco:'パール',effect:'なし',age:'1'};
 
+// ▼ 3D画面の準備（カメラの位置とライトの明るさ）
 const view=$('#view'), scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(35,1,.01,10); cam.position.set(0,.3,.42);
 const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
@@ -47,10 +62,12 @@ const sun=new THREE.DirectionalLight(0xffffff,1.6); sun.position.set(1,2,1);
 scene.add(sun,new THREE.HemisphereLight(0xffffff,0xbfa99a,1.8));
 let group=new THREE.Group(); scene.add(group);
 
+// ▼ 形を作る道具。roughness は小さいほどツヤが出る
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.6});
 function add(geo,color,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat(color));m.position.set(x,y,z);group.add(m);return m}
 const ball=r=>new THREE.SphereGeometry(r,16,12);
 function heart(s){const h=new THREE.Shape();h.moveTo(0,-s);h.bezierCurveTo(-s*1.7,0,-s,s*1.3,0,s*.5);h.bezierCurveTo(s,s*1.3,s*1.7,0,0,-s);return h}
+// 土台を上から見た輪郭（r は半径。単位はメートルで 0.09 = 9cm）
 function outline(type){
   const s=new THREE.Shape(), r=.09;
   if(type==='円') s.absarc(0,0,r,0,Math.PI*2);
@@ -58,30 +75,60 @@ function outline(type){
   else return heart(.09);
   return s;
 }
+// 数字ろうそく。7本の棒を組み合わせて 0〜9 を表示
 function digit(n,x){
   const segs=['abcdef','bc','abged','abgcd','fgbc','afgcd','afgedc','abc','abcdefg','abcdfg'][n];
   const p={a:[0,.02,1],g:[0,0,1],d:[0,-.02,1],f:[-.01,.01,0],b:[.01,.01,0],e:[-.01,-.01,0],c:[.01,-.01,0]};
   for(const k of segs){const [dx,dy,h]=p[k];add(new THREE.BoxGeometry(h?.022:.006,h?.006:.022,.008),'#e0a526',x+dx,.11+dy,0)}
 }
+// ▼ 自分の土台モデル。glbを index.html と同じ場所にアップロードして '' の中にファイル名を書く
+//    例：'円':'base_circle.glb'　（空のままなら仮の図形を表示）
+//    大きさは直径18cm・高さ6cm、原点は底の中央。色を変える部分のマテリアル名は color_main
+const MY_BASE={'円':'','四角':'','ハート':''};
+const loaded={};
+for(const [type,file] of Object.entries(MY_BASE))
+  if(file) new GLTFLoader().load(file,g=>{loaded[type]=g.scene;build()},undefined,()=>alert(file+' を読み込めません'));
+
+// ▼ ケーキを組み立てる（選び直すたびに作り直す）
 function build(){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
   scene.remove(group); group=new THREE.Group(); scene.add(group);
   const shape=outline(cake.base);
-  add(new THREE.ExtrudeGeometry(shape,{depth:.06,bevelEnabled:false,curveSegments:32}),cake.color).rotation.x=-Math.PI/2;
+  // 土台
+  if(loaded[cake.base]){
+    const model=loaded[cake.base].clone();
+    model.traverse(o=>{if(o.isMesh){o.material=o.material.clone();if(o.material.name==='color_main')o.material.color.set(cake.color)}});
+    group.add(model);
+  } else add(new THREE.ExtrudeGeometry(shape,{depth:.06,bevelEnabled:false,curveSegments:32}),cake.color).rotation.x=-Math.PI/2;
+  // ring(個数, 内側への寄せ具合)：輪郭にそって並べる位置
   const ring=(n,k)=>shape.getSpacedPoints(n).slice(0,n).map(p=>[p.x*k,-p.y*k]);
+  // クリーム（数字は順に 大きさ・色・高さ）
   if(cake.cream!=='なし') for(const [x,z] of ring(20,.86)){
     if(cake.cream==='丸') add(ball(.009),'#fff8ec',x,.064,z);
     else for(let i=0;i<3;i++) add(new THREE.TorusGeometry(.008-i*.0025,.003,8,16),'#fff8ec',x,.063+i*.005,z).rotation.x=Math.PI/2;
   }
+  // フルーツ（ring(7,.55) の 7 が個数）
   if(cake.fruit!=='なし') for(const [x,z] of ring(7,.55)){
     if(cake.fruit==='イチゴ') add(new THREE.ConeGeometry(.012,.024,16),'#d9283f',x,.072,z);
     else add(ball(.009),'#34437d',x,.069,z);
   }
+  // 飾り
   if(cake.deco==='パール') for(const [x,z] of ring(36,1.01)) add(ball(.004),'#f5eee6',x,.006,z);
   if(cake.deco==='ハート') for(const [x,z] of ring(5,.3)) add(new THREE.ExtrudeGeometry(heart(.009),{depth:.004,bevelEnabled:false}),'#b8294e',x,.072,z);
+  // エフェクト（立体の飾りなのでARにも表示される）
+  if(cake.effect==='風船'||cake.effect==='両方')
+    [[-.13,.19,'#f49ab5'],[.13,.21,'#8fd3ee'],[-.09,.25,'#f4cf3a']].forEach(([x,y,c])=>{
+      add(ball(.028),c,x,y,-.04).scale.y=1.25;
+      add(new THREE.CylinderGeometry(.0008,.0008,y-.035),'#999999',x,(y-.035)/2,-.04); // ひも
+    });
+  if(cake.effect==='キラキラ'||cake.effect==='両方')
+    for(const [x,y,z] of [[-.11,.11,.05],[.11,.13,.04],[-.06,.17,-.02],[.07,.18,0],[0,.21,-.05],[.13,.06,-.03],[-.13,.05,-.02]])
+      add(new THREE.OctahedronGeometry(.009),'#ffd84a',x,y,z).scale.set(.45,1.4,.45);
+  // ろうそく
   const d=[...cake.age]; d.forEach((n,i)=>digit(+n,(i-(d.length-1)/2)*.032));
   $('#mv').hidden=true; $('#arbtn').hidden=true; $('#msg').textContent='';
 }
+// ▼ ボタンやメニューを画面に作る
 function button(label,on,fn){const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
 function row(title,items){const d=document.createElement('div');d.className='row';const t=document.createElement('b');t.textContent=title;d.append(t,...items);$('#menu').append(d)}
 function set(k,v){cake={...cake,[k]:v};draw()}
@@ -94,11 +141,13 @@ function draw(){
   row('ろうそくの数字',[age]);
   build();
 }
+// ▼ 保存とショーケース（このスマホのブラウザ内に保存）
 let saved=[];try{saved=JSON.parse(localStorage.getItem('cakes'))||[]}catch{}
 function shelf(){
   $('#shelf').replaceChildren(Object.assign(document.createElement('b'),{textContent:'ショーケース'}),
     ...saved.map(c=>button(c.name,false,()=>{cake={...c};$('#name').value=c.name;draw()})));
 }
+// ▼「完成」：保存して、AR用の3Dデータ(glb)に変換する
 $('#done').onclick=async()=>{
   const name=$('#name').value.trim()||'名前のないケーキ';
   saved=[...saved.filter(c=>c.name!==name),{...cake,name,date:new Date().toISOString()}];
@@ -109,6 +158,7 @@ $('#done').onclick=async()=>{
   mv.src=URL.createObjectURL(new Blob([glb],{type:'model/gltf-binary'}));
   mv.hidden=false;$('#arbtn').hidden=false;$('#msg').textContent='3Dを読み込んでいます';mv.scrollIntoView({behavior:'smooth'});
 };
+// ▼ AR。ARが使えるかを画面に表示する
 const mv=$('#mv');
 mv.addEventListener('load',()=>$('#msg').textContent=mv.canActivateAR?'ARを使えます':'このブラウザではARを使えません。SafariかChromeで開いてください');
 mv.addEventListener('error',()=>$('#msg').textContent='3Dの読み込みに失敗しました');
