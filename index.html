@@ -25,8 +25,8 @@ button[aria-pressed=true]{background:#b8294e;border-color:#b8294e;color:#fff}
 <div id="menu"></div>
 <div class="row"><input id="name" placeholder="ケーキの名前" aria-label="ケーキの名前"><button id="done">完成</button></div>
 <model-viewer id="mv" ar ar-modes="webxr quick-look" ar-scale="auto" camera-controls hidden>
-  <button slot="ar-button">机に置いて見る</button>
 </model-viewer>
+<div class="row"><button id="arbtn" hidden>机に置いて見る</button><span id="msg" role="status"></span></div>
 <div class="row" id="shelf"></div>
 <script type="module">
 import * as THREE from 'three';
@@ -80,7 +80,7 @@ function build(){
   if(cake.deco==='パール') for(const [x,z] of ring(36,1.01)) add(ball(.004),'#f5eee6',x,.006,z);
   if(cake.deco==='ハート') for(const [x,z] of ring(5,.3)) add(new THREE.ExtrudeGeometry(heart(.009),{depth:.004,bevelEnabled:false}),'#b8294e',x,.072,z);
   const d=[...cake.age]; d.forEach((n,i)=>digit(+n,(i-(d.length-1)/2)*.032));
-  $('#mv').hidden=true;
+  $('#mv').hidden=true; $('#arbtn').hidden=true; $('#msg').textContent='';
 }
 function button(label,on,fn){const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',on);b.onclick=fn;return b}
 function row(title,items){const d=document.createElement('div');d.className='row';const t=document.createElement('b');t.textContent=title;d.append(t,...items);$('#menu').append(d)}
@@ -107,8 +107,12 @@ $('#done').onclick=async()=>{
   const glb=await new GLTFExporter().parseAsync(group,{binary:true});
   const mv=$('#mv');URL.revokeObjectURL(mv.src);
   mv.src=URL.createObjectURL(new Blob([glb],{type:'model/gltf-binary'}));
-  mv.hidden=false;mv.scrollIntoView({behavior:'smooth'});
+  mv.hidden=false;$('#arbtn').hidden=false;$('#msg').textContent='3Dを読み込んでいます';mv.scrollIntoView({behavior:'smooth'});
 };
+const mv=$('#mv');
+mv.addEventListener('load',()=>$('#msg').textContent=mv.canActivateAR?'ARを使えます':'このブラウザではARを使えません。SafariかChromeで開いてください');
+mv.addEventListener('error',()=>$('#msg').textContent='3Dの読み込みに失敗しました');
+$('#arbtn').onclick=()=>{ if(mv.loaded&&mv.canActivateAR) mv.activateAR(); else if(!mv.loaded) $('#msg').textContent='まだ読み込み中です。少し待ってください'; };
 draw();shelf();
 ren.setAnimationLoop(()=>{orbit.update();ren.render(scene,cam)});
 </script>
